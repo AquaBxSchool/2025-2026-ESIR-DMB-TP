@@ -2,6 +2,7 @@ package tp2
 
 import org.apache.spark.graphx._
 import org.apache.spark.rdd.RDD
+import org.apache.spark.sql.SparkSession
 import org.apache.spark.{SparkConf, SparkContext}
 import tp2.functions.{getDistKilometers, timeToLong}
 
@@ -13,6 +14,20 @@ Créez un graphe dont les noeuds représentent des stations de vélos et les rel
   attributs des stations et trajets, respectivement.
 */
 
+// 0 ride_id
+// 1 rideable_type
+// 2 started_at
+// 3 ended_at
+// 4 start_station_name
+// 5 start_station_id
+// 6 end_station_name
+// 7 end_station_id
+// 8 start_lat
+// 9 start_lng
+// 10 end_lat
+// 11 end_lng
+// 12 member_casual
+
 case class Station(name: String, id: String, lng: String, lat: String)
 case class Trajet(ride_id: String, rideable_type: String, started_at: Long, ended_at: Long, member_casual: String)
 
@@ -21,8 +36,12 @@ object Main {
     val sparkConf = new SparkConf().setAppName("graphXTP").setMaster("local[1]")
     val sc = new SparkContext(sparkConf)
 
+    val spark = SparkSession.builder().appName("MonSparkAMoiQueJai").master("local[*]").getOrCreate()
+    import org.apache.spark.sql.functions._
+    import spark.implicits._
+
     val DATASET_PATH = "src/main/resources/JC-202112-citibike-tripdata.csv"
-    var stations = sc.textFile(DATASET_PATH).filter(line => line.trim.nonEmpty)
+    val stations = sc.textFile(DATASET_PATH).filter(line => line.trim.nonEmpty)
 
     val enTete = stations.first()
     val stationsParsed = stations.filter(ligne => ligne != enTete).map(
@@ -35,42 +54,20 @@ object Main {
         )
       }).filter(a=>a._3.id.nonEmpty)
 
-    // 0 ride_id
-    // 1 rideable_type
-    // 2 started_at
-    // 3 ended_at
-    // 4 start_station_name
-    // 5 start_station_id
-    // 6 end_station_name
-    // 7 end_station_id
-    // 8 start_lat
-    // 9 start_lng
-    // 10 end_lat
-    // 11 end_lng
-    // 12 member_casual
+    val stationsDepart = stationsParsed.map(_._1)
+    val stationsArrivee = stationsParsed.map(_._3).filter(_.id.nonEmpty)
+    val listeStations = stationsDepart.union(stationsArrivee).groupBy(_.id).map(_._2.head)
 
-    var idx = Map[String, VertexId]()
+    val idx: Map[String, VertexId] = listeStations.map(_.id).zipWithIndex.map {
+      case (id, index) => (id, index + 1)
+    }.collect().toMap
 
-    def getIndex(name: String): VertexId = {
-      if (idx.contains(name)) idx(name)
-      else {
-        idx += (name -> (idx.size + 1))
-        idx(name)
-      }
+    val stationsRDD: RDD[(VertexId, Station)] = listeStations.map { row => {
+      (idx.getOrElse(row.id,-1), row)}
     }
-
-    val stationsRDD1: RDD[(VertexId, Station)] = stationsParsed.map { row => {
-      (getIndex(row._1.id), row._1)}
-    }
-
-    val stationsRDD2: RDD[(VertexId, Station)] = stationsParsed.map { row => {
-      (getIndex(row._3.id), row._3)
-    }}
-
-    val stationsRDD = stationsRDD1.union(stationsRDD2).distinct()
 
     val trajetsRDD: RDD[Edge[Trajet]] = stationsParsed.map { row =>
-      Edge(getIndex(row._1.id), getIndex(row._3.id), row._2)
+      Edge(idx.getOrElse(row._1.id,-1), idx.getOrElse(row._3.id,-1), row._2)
     }
 
     val graph: Graph[Station, Trajet] = Graph(stationsRDD, trajetsRDD)
@@ -110,11 +107,12 @@ object Main {
 
     println("Top 10 Entrants")
 
-    entrants.sortBy(_._2, ascending = false).take(10).foreach(println)
+    entrants.sortBy(_._2, ascending = false).toDF().show(10)
 
     println("Top 10 Sortants")
 
-    sortants.sortBy(_._2, ascending = false).take(10).foreach(println)
+    sortants.sortBy(_._2, ascending = false).toDF().show(10)
+
 
     println("# Exercice 3")
     println("## Exercice 3.1")
