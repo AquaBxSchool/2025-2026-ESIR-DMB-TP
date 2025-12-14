@@ -46,7 +46,7 @@ object Main {
 
     var rows = df.select("player_name", "match_id", "player_kills", "team_placement", "player_assists", "player_dmg")
 
-    rows
+    val bests1 = rows
       .groupBy($"player_name")
       .agg(
         avg(col("player_kills")).alias("avg_kills"),
@@ -57,14 +57,6 @@ object Main {
     println();
     println("# Exercice 3 : Question 4 et 5 #");
     println()
-
-    val bests1 = rows
-      .groupBy($"player_name")
-      .agg(
-        avg(col("player_kills")).alias("avg_kills"),
-        avg(col("team_placement")).alias("avg_rank"),
-        count(col("player_kills")).alias("count")
-      ).filter($"count" >= 4)
 
     println("Classement par kills")
     bests1.sort($"avg_kills".desc).show(10)
@@ -78,16 +70,9 @@ object Main {
     println()
 
     rows = df.filter($"player_name".isNotNull);
+    val bests2 = bests1.filter($"player_name".isNotNull);
 
     println("groupBy et avg des kills par joueur")
-
-    val bests2 = rows
-      .groupBy($"player_name")
-      .agg(
-        avg(col("player_kills")).alias("avg_kills"),
-        avg(col("team_placement")).alias("avg_rank"),
-        count(col("player_kills")).alias("count")
-      ).filter($"count" >= 4)
 
     println("Classement par kills")
     bests2.sort($"avg_kills".desc).show(10)
@@ -126,17 +111,6 @@ object Main {
 
     println("Ceux qui ont le plus de kills sont plus avantagés qu'avec le classement par placement. C'est quand même mieux car ça fait une sorte de moyenne.")
 
-    println();
-    println("# Exercice 3 #");
-    println();
-
-    println();
-    println("# Exercice 3 : Question 1 #");
-    println()
-
-    //println(rows.groupBy(p=>p.name).count())
-
-    rows.persist(StorageLevel.MEMORY_ONLY)
     spark.stop()
 
   }
